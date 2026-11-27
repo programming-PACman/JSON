@@ -1,8 +1,8 @@
-import { moveItem, nextOptionValue } from './builderUtils.js';
+import { moveItem, nextOptionValue, DATA_TYPE_PRESETS, addPresetOption } from './builderUtils.js';
 
 // Редактор массива [{ value, label }] — используется для options select/radio.
 // Варианты можно переставлять кнопками ↑/↓ (порядок = порядок в выпадающем списке).
-export default function OptionsEditor({ options, onChange }) {
+export default function OptionsEditor({ options, onChange, dataTypes = false }) {
   const items = Array.isArray(options) ? options : [];
 
   const update = (i, patch) => {
@@ -25,6 +25,20 @@ export default function OptionsEditor({ options, onChange }) {
         </div>
       ))}
       <button type="button" onClick={add}>+ Вариант</button>
+      {dataTypes && (
+        <select
+          className="options-editor-presets"
+          aria-label="Добавить тип данных"
+          value=""
+          onChange={(e) => {
+            const preset = DATA_TYPE_PRESETS.find((p) => p.value === e.target.value);
+            if (preset) onChange(addPresetOption(items, preset));
+          }}
+        >
+          <option value="">+ Тип данных…</option>
+          {DATA_TYPE_PRESETS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+        </select>
+      )}
     </div>
   );
 }

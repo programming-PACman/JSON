@@ -1,7 +1,7 @@
 # JSON GUI Builder (starter)
 
 Форма строится по JSON-спецификации: валидация спецификации и ввода, зависимости между полями
-(`optionsSource`, `computed`, `visibleWhen`), коллекции (`array`, `matrix`, `list`), переводы RU/EN
+(`optionsSource`, `computed`, `visibleWhen`), коллекции (`array`, `matrix`, `list`), загрузка файлов (`file`), переводы RU/EN
 и визуальный конструктор спецификации.
 
 ## Запуск

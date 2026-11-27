@@ -17,16 +17,34 @@ export const ELEMENT_TYPES = [
   { type: 'array', label: 'Массив значений' },
   { type: 'matrix', label: 'Таблица (matrix)' },
   { type: 'list', label: 'Список записей (list)' },
+  { type: 'file', label: 'Файл (загрузка)' },
 ];
 
-export const NESTED_TYPES = ['text', 'number', 'email'];
+// Готовые «типы данных» для вариантов выпадающего списка (например, столбец «Структура данных»).
+export const DATA_TYPE_PRESETS = [
+  { value: 'file', label: 'Файл' },
+  { value: 'integer', label: 'Целое число' },
+  { value: 'real', label: 'Вещественное число' },
+  { value: 'text', label: 'Текст' },
+];
+
+// Добавляет готовый тип в список вариантов: повтор не добавляется, а нетронутый
+// вариант-заготовка («option_1» / «Вариант 1») заменяется, чтобы не оставалось мусора.
+export function addPresetOption(options, preset) {
+  const items = Array.isArray(options) ? options : [];
+  if (items.some((o) => o.value === preset.value)) return items;
+  const untouched = items.length === 1 && items[0].value === 'option_1' && items[0].label === 'Вариант 1';
+  return untouched ? [{ ...preset }] : [...items, { ...preset }];
+}
+
+export const NESTED_TYPES = ['text', 'number', 'email', 'file', 'select'];
 export const ARRAY_ITEM_TYPES = ['text', 'number', 'email', 'date'];
 export const COLLECTION_TYPES = ['array', 'matrix', 'list'];
 export const KIND_LABELS = { visibility: 'видимость', options: 'варианты', computed: 'вычисление' };
 
 const TYPE_SPECIFIC_KEYS = [
   'options', 'itemType', 'columns', 'template', 'minItems', 'maxItems',
-  'min', 'max', 'minLength', 'maxLength', 'step', 'default',
+  'min', 'max', 'minLength', 'maxLength', 'step', 'default', 'accept', 'maxSize', 'integer',
 ];
 
 export const typeLabel = (type) => ELEMENT_TYPES.find((t) => t.type === type)?.label ?? type;
@@ -256,6 +274,7 @@ export function summarize(element) {
   if (element.disabled) parts.push('заблокировано');
   if (Array.isArray(element.options) && !element.bind?.optionsSource) parts.push(`вариантов: ${element.options.length}`);
   if (element.bind?.optionsSource) parts.push(`варианты из «${element.bind.optionsSource}»`);
+  if (element.type === 'file' && element.accept) parts.push(`типы: ${element.accept}`);
   if (element.type === 'matrix') parts.push(`столбцов: ${element.columns?.length ?? 0}`);
   if (element.type === 'list') parts.push(`полей в записи: ${element.template?.length ?? 0}`);
   if (element.bind?.visibleWhen) parts.push('условная видимость');
@@ -310,7 +329,7 @@ export function supportsProp(type, prop) {
   const collection = COLLECTION_TYPES.includes(type);
   switch (prop) {
     case 'placeholder': return ['text', 'textarea', 'number', 'email'].includes(type);
-    case 'default': return !collection;
+    case 'default': return !collection && type !== 'file';
     case 'disabled': return !collection;
     case 'description': case 'hidden': return true;
     default: return true;

@@ -71,7 +71,7 @@ export default function ElementEditor({ element, sources, dictionaryKeys = [], o
       {(element.type === 'select' || element.type === 'radio') && (
         <div className="field">
           <label>Варианты</label>
-          <OptionsEditor options={element.options} onChange={(opts) => set('options', opts)} />
+          <OptionsEditor options={element.options} dataTypes onChange={(opts) => set('options', opts)} />
         </div>
       )}
 
@@ -82,10 +82,29 @@ export default function ElementEditor({ element, sources, dictionaryKeys = [], o
         </div>
       )}
 
+      {element.type === 'number' && (
+        <div className="field field-inline">
+          <label><input type="checkbox" checked={!!element.integer} onChange={(e) => set('integer', e.target.checked || undefined)} /> Только целые числа (integer)</label>
+        </div>
+      )}
+
       {(element.type === 'text' || element.type === 'textarea') && (
         <div className="field-row">
           <div className="field"><label>minLength</label><input type="number" value={element.minLength ?? ''} onChange={(e) => set('minLength', e.target.value === '' ? undefined : Number(e.target.value))} /></div>
           <div className="field"><label>maxLength</label><input type="number" value={element.maxLength ?? ''} onChange={(e) => set('maxLength', e.target.value === '' ? undefined : Number(e.target.value))} /></div>
+        </div>
+      )}
+
+      {element.type === 'file' && (
+        <div className="field-row">
+          <div className="field">
+            <label>Допустимые типы (accept)</label>
+            <input placeholder=".txt,.csv или image/*" value={element.accept ?? ''} onChange={(e) => set('accept', e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Максимальный размер, КБ</label>
+            <input type="number" min="1" value={element.maxSize ? Math.round(element.maxSize / 1024) : ''} onChange={(e) => set('maxSize', e.target.value === '' ? undefined : Number(e.target.value) * 1024)} />
+          </div>
         </div>
       )}
 
@@ -134,7 +153,7 @@ export default function ElementEditor({ element, sources, dictionaryKeys = [], o
         </div>
       )}
 
-      {!['array', 'matrix', 'list'].includes(element.type) && (
+      {!['array', 'matrix', 'list', 'file'].includes(element.type) && (
         <div className="field">
           <label>Вычисляемое значение (bind.computed)</label>
           <ComputedEditor

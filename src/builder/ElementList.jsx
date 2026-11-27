@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { summarize, errorsForElement, typeLabel } from './builderUtils.js';
+import { summarize, errorsForElement, typeLabel, ELEMENT_TYPES } from './builderUtils.js';
 
 // Список элементов спецификации: выбор, добавление, дублирование, удаление,
 // перестановка (тот же drag-n-drop паттерн, что в ArrayField/MatrixField).
@@ -43,7 +43,7 @@ export default function ElementList({ spec, errors, selectedIndex, onSelect, onA
 
       <div className="element-list-add">
         <select value={addType} onChange={(e) => setAddType(e.target.value)}>
-          {['text', 'textarea', 'number', 'email', 'date', 'select', 'radio', 'checkbox', 'array', 'matrix', 'list'].map((t) => (
+          {ELEMENT_TYPES.map(({ type: t }) => (
             <option key={t} value={t}>{typeLabel(t)}</option>
           ))}
         </select>

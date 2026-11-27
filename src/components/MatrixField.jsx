@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { resolveText, UI_STRINGS } from '../core/i18n.js';
+import FileField from './FileField.jsx';
+import CellSelect from './CellSelect.jsx';
 
 // Таблица со столбцами заданных типов. Перестановка строк — drag-n-drop
 // за ручку (⠿) в первой колонке, тем же принципом, что и ArrayField.
@@ -60,12 +62,23 @@ export default function MatrixField({ element, value, error, onChange, locale, t
               </td>
               {element.columns.map((col) => (
                 <td key={col.name}>
-                  <input
-                    type={col.type === 'number' ? 'number' : 'text'}
-                    value={row[col.name] ?? ''}
-                    onChange={(e) => updateCell(rowIndex, col.name, col.type === 'number' ? Number(e.target.value) : e.target.value)}
-                  />
-                  {error?.[rowIndex]?.[col.name] && <p className="field-error">{error[rowIndex][col.name]}</p>}
+                  {col.type === 'file' ? (
+                    <FileField element={col} value={row[col.name]} error={error?.[rowIndex]?.[col.name]} onChange={(v) => updateCell(rowIndex, col.name, v)} locale={locale} />
+                  ) : col.type === 'select' ? (
+                    <>
+                      <CellSelect field={col} value={row[col.name]} onChange={(v) => updateCell(rowIndex, col.name, v)} locale={locale} translations={translations} />
+                      {error?.[rowIndex]?.[col.name] && <p className="field-error">{error[rowIndex][col.name]}</p>}
+                    </>
+                  ) : (
+                    <>
+                      <input
+                        type={col.type === 'number' ? 'number' : 'text'}
+                        value={row[col.name] ?? ''}
+                        onChange={(e) => updateCell(rowIndex, col.name, col.type === 'number' ? Number(e.target.value) : e.target.value)}
+                      />
+                      {error?.[rowIndex]?.[col.name] && <p className="field-error">{error[rowIndex][col.name]}</p>}
+                    </>
+                  )}
                 </td>
               ))}
               <td><button type="button" title={t.removeItem} aria-label={t.removeItem} onClick={() => removeRow(rowIndex)} disabled={!canRemove}>✕</button></td>

@@ -584,4 +584,116 @@ export default {
     check('войти под удалённым логином нельзя', (await w.page.locator('.auth-error').innerText()) === 'Неверный логин или пароль');
     await w.context.close();
   },
+  async 'Файл: загрузка, ограничения, замена и удаление'({ page, check }) {
+    const spec = { title: 'Файлы', elements: [{ name: 'data', label: 'Данные', type: 'file', accept: '.txt', maxSize: 1024, required: true }] };
+    await loadSpec(page, JSON.stringify(spec));
+    const field = page.locator('[data-file-field="data"]');
+    const input = field.locator('input[type=file]');
+    check('поле файла отрисовано: «Файл не выбран»', (await field.innerText()).includes('Файл не выбран'));
+    await input.setInputFiles({ name: 'bad.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
+    check('неподходящий тип отклонён', (await field.locator('.field-error').innerText()).includes('Недопустимый тип'));
+    await input.setInputFiles({ name: 'big.txt', mimeType: 'text/plain', buffer: Buffer.alloc(2048, 'a') });
+    check('слишком большой файл отклонён', (await field.locator('.field-error').innerText()).includes('слишком большой'));
+    await input.setInputFiles({ name: 'ok.txt', mimeType: 'text/plain', buffer: Buffer.from('привет') });
+    await field.locator('.file-name', { hasText: 'ok.txt' }).waitFor();
+    check('принятый файл показан с именем', (await field.locator('.file-name').innerText()).startsWith('ok.txt'));
+    check('ошибка исчезла после удачной загрузки', await field.locator('.field-error').count() === 0);
+    await page.getByRole('button', { name: 'Собрать данные' }).click();
+    const out = await page.locator('.output-json').innerText();
+    check('в собранных данных есть имя и содержимое файла', out.includes('"name": "ok.txt"') && out.includes('data:text/plain;base64,'));
+    await field.getByRole('button', { name: 'Убрать файл' }).click();
+    check('после удаления снова «Файл не выбран»', (await field.innerText()).includes('Файл не выбран'));
+    await page.getByRole('button', { name: 'Собрать данные' }).click();
+    check('обязательный файл без значения — ошибка', await page.locator('.form-renderer .field-error').count() > 0);
+    await page.getByRole('button', { name: 'EN' }).click();
+    check('EN: «No file selected»', (await field.innerText()).includes('No file selected'));
+  },
+
+  async 'Конструктор: тип «Файл» и его настройки'({ page, check }) {
+    await openBuilder(page);
+    await addElement(page, 'file');
+    check('есть поля accept и максимальный размер', await editorField(page, 'Допустимые типы (accept)').count() === 1 && await editorField(page, 'Максимальный размер, КБ').count() === 1);
+    check('«Значение по умолчанию» для файла не показывается', await editorField(page, 'Значение по умолчанию (default)').count() === 0);
+    await editorField(page, 'Допустимые типы (accept)').locator('input').fill('.csv');
+    await editorField(page, 'Максимальный размер, КБ').locator('input').fill('2');
+    await page.getByRole('button', { name: 'Предпросмотр' }).click();
+    const input = page.locator('[data-file-field] input[type=file]').first();
+    check('accept передан в input', (await input.getAttribute('accept')) === '.csv');
+  },
+  async 'Файл: столбец таблицы (matrix)'({ page, check }) {
+    const spec = { title: 'Модель', elements: [{ name: 'params', label: 'Параметры', type: 'matrix', columns: [
+      { name: 'title', label: 'Название', type: 'text' },
+      { name: 'file', label: 'Файл', type: 'file', accept: '.txt' }] }] };
+    await loadSpec(page, JSON.stringify(spec));
+    await page.getByRole('button', { name: '+ Добавить строку' }).click();
+    await page.getByRole('button', { name: '+ Добавить строку' }).click();
+    check('в каждой строке есть загрузка файла', await page.locator('.matrix-table [data-file-field]').count() === 2);
+    const second = page.locator('.matrix-table [data-file-field]').nth(1);
+    await second.locator('input[type=file]').setInputFiles({ name: 'z2.txt', mimeType: 'text/plain', buffer: Buffer.from('1') });
+    await second.locator('.file-name', { hasText: 'z2.txt' }).waitFor();
+    check('файл попал во вторую строку, первая пуста', (await page.locator('.matrix-table [data-file-field]').nth(0).innerText()).includes('Файл не выбран'));
+    await page.locator('.matrix-table [data-file-field]').nth(0).locator('input[type=file]').setInputFiles({ name: 'x.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('1') });
+    check('неподходящий файл в ячейке отклонён', (await page.locator('.matrix-table [data-file-field]').nth(0).locator('.field-error').innerText()).includes('Недопустимый тип'));
+  },
+
+  async 'Конструктор: тип «file» для столбца матрицы'({ page, check }) {
+    await openBuilder(page);
+    await addElement(page, 'matrix');
+    const opts = await page.locator('.fieldlist-editor select').first().locator('option').allInnerTexts();
+    check('в типах столбца есть file', opts.includes('file'));
+    await page.locator('.fieldlist-editor select').first().selectOption('file');
+    check('для file появляется поле accept', await page.locator('.fieldlist-editor input[placeholder^="accept"]').count() === 1);
+    await page.getByRole('button', { name: 'Предпросмотр' }).click();
+    await page.getByRole('button', { name: '+ Добавить строку' }).click();
+    check('в предпросмотре в ячейке — загрузка файла', await page.locator('.matrix-table [data-file-field]').count() === 1);
+  },
+  async 'Конструктор: столбец select — варианты задаются в редакторе столбцов'({ page, check }) {
+    await openBuilder(page);
+    await addElement(page, 'matrix');
+    await page.locator('.fieldlist-editor select').first().selectOption('select');
+    check('появился редактор вариантов столбца', await page.locator('.fieldlist-editor-options .options-editor').count() === 1);
+    const opt = page.locator('.fieldlist-editor-options .options-editor-row');
+    await opt.nth(0).locator('input').nth(0).fill('file');
+    await opt.nth(0).locator('input').nth(1).fill('Файл');
+    await page.locator('.fieldlist-editor-options').getByRole('button', { name: '+ Вариант' }).click();
+    await page.locator('.fieldlist-editor-options .options-editor-row').nth(1).locator('input').nth(0).fill('int');
+    await page.locator('.fieldlist-editor-options .options-editor-row').nth(1).locator('input').nth(1).fill('Целое число');
+    await page.getByRole('button', { name: 'Предпросмотр' }).click();
+    await page.getByRole('button', { name: '+ Добавить строку' }).click();
+    const sel = page.locator('.matrix-table select');
+    check('в ячейке выпадающий список с двумя вариантами', await sel.locator('option:not([disabled])').count() === 2);
+    await sel.selectOption('int');
+    check('выбор сохранился', (await sel.inputValue()) === 'int');
+  },
+
+  async 'Число: только целые (integer)'({ page, check }) {
+    const spec = { title: 'Ц', elements: [{ name: 'n', label: 'Число', type: 'number', integer: true }, { name: 'm', label: 'Таблица', type: 'matrix', columns: [{ name: 'dims', label: 'Измерений', type: 'number', integer: true }] }] };
+    await loadSpec(page, JSON.stringify(spec));
+    await page.locator('.form-renderer input[type=number]').first().fill('2.5');
+    await page.getByRole('button', { name: '+ Добавить строку' }).click();
+    await page.locator('.matrix-table input[type=number]').fill('1.5');
+    await page.getByRole('button', { name: 'Собрать данные' }).click();
+    check('для обоих полей — «Введите целое число»', await page.getByText('Введите целое число').count() === 2);
+    await page.locator('.form-renderer input[type=number]').first().fill('3');
+    await page.locator('.matrix-table input[type=number]').fill('2');
+    await page.getByRole('button', { name: 'Собрать данные' }).click();
+    check('после исправления ошибок нет', await page.getByText('Введите целое число').count() === 0);
+  },
+  async 'Конструктор: готовые типы данных в вариантах списка'({ page, check }) {
+    await openBuilder(page);
+    await addElement(page, 'matrix');
+    await page.locator('.fieldlist-editor select').first().selectOption('select');
+    const presets = page.locator('.options-editor-presets');
+    await presets.selectOption('file');
+    await presets.selectOption('integer');
+    await presets.selectOption('real');
+    await presets.selectOption('file'); // повтор не должен дублироваться
+    const rows = page.locator('.fieldlist-editor-options .options-editor-row');
+    check('три варианта без заготовки и без дубля', await rows.count() === 3);
+    check('первый вариант — «Файл»', (await rows.nth(0).locator('input').nth(1).inputValue()) === 'Файл');
+    await page.getByRole('button', { name: 'Предпросмотр' }).click();
+    await page.getByRole('button', { name: '+ Добавить строку' }).click();
+    const labels = await page.locator('.matrix-table select option:not([disabled])').allInnerTexts();
+    check('в форме: Файл, Целое число, Вещественное число', labels.join('|') === 'Файл|Целое число|Вещественное число');
+  },
 };

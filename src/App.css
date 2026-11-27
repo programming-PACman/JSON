@@ -47,6 +47,9 @@ tr.dragging td { background: #f0f0f0; }
 .field-row .field { flex: 1; }
 
 .options-editor-row, .fieldlist-editor-row { display: flex; gap: 6px; margin-bottom: 4px; }
+.fieldlist-editor-item { margin-bottom: 6px; }
+.fieldlist-editor-options { margin: 0 0 8px 24px; padding-left: 8px; border-left: 2px solid #d0d7de; }
+.fieldlist-flag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .condition-editor { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
 /* Общий словарь переводов */

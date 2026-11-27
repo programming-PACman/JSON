@@ -2,6 +2,7 @@ import { resolveText, UI_STRINGS } from '../core/i18n.js';
 import ArrayField from './ArrayField.jsx';
 import MatrixField from './MatrixField.jsx';
 import ListField from './ListField.jsx';
+import FileField from './FileField.jsx';
 
 export default function FormRenderer({ spec, values, errors, locale, dynamicOptions, visibility, onFieldChange }) {
   return (
@@ -63,6 +64,16 @@ function Field({ element, value, error, locale, translations, options, onChange 
         <span>{label}{element.required && <span className="required">*</span>}</span>
         {hint}
         <ListField element={element} value={value} error={error} onChange={onChange} locale={locale} translations={translations} />
+      </div>
+    );
+  }
+
+  if (element.type === 'file') {
+    return (
+      <div className="field">
+        <span>{label}{element.required && <span className="required">*</span>}</span>
+        {hint}
+        <FileField element={element} value={value} error={error} onChange={onChange} locale={locale} />
       </div>
     );
   }

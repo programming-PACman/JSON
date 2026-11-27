@@ -1,9 +1,9 @@
 import { extractIdentifiers, checkExpressionSyntax } from './expression.js';
 
-const SUPPORTED_TYPES = ['text', 'textarea', 'number', 'email', 'date', 'select', 'radio', 'checkbox', 'array', 'matrix', 'list'];
+const SUPPORTED_TYPES = ['text', 'textarea', 'number', 'email', 'date', 'select', 'radio', 'checkbox', 'array', 'matrix', 'list', 'file'];
 const ARRAY_ITEM_TYPES = ['text', 'number', 'email', 'date'];
 // Что умеют рисовать и проверять MatrixField/ListField.
-const NESTED_TYPES = ['text', 'number', 'email'];
+const NESTED_TYPES = ['text', 'number', 'email', 'file', 'select'];
 
 export function validateSpec(spec) {
   const errors = [];
@@ -57,6 +57,17 @@ export function validateSpec(spec) {
           errors.push({ path: `${optPath}.label`, message: 'У варианта обязательна подпись label' });
         }
       });
+    }
+    if (el.type === 'number' && el.integer !== undefined && typeof el.integer !== 'boolean') {
+      errors.push({ path: `${path}.integer`, message: 'integer должно быть true или false' });
+    }
+    if (el.type === 'file') {
+      if (el.accept !== undefined && (typeof el.accept !== 'string' || el.accept.trim() === '')) {
+        errors.push({ path: `${path}.accept`, message: 'accept должен быть непустой строкой, например ".txt,.csv" или "image/*"' });
+      }
+      if (el.maxSize !== undefined && (typeof el.maxSize !== 'number' || !(el.maxSize > 0))) {
+        errors.push({ path: `${path}.maxSize`, message: 'maxSize — положительное число байт' });
+      }
     }
     if (el.type === 'matrix' && Array.isArray(el.columns)) errors.push(...validateNestedFields(el.columns, `${path}.columns`));
     if (el.type === 'list' && Array.isArray(el.template)) errors.push(...validateNestedFields(el.template, `${path}.template`));
@@ -178,6 +189,34 @@ function validateNestedFields(fields, basePath) {
     }
     if (typeof f.label !== 'string' || f.label.trim() === '') {
       errors.push({ path: `${path}.label`, message: 'Поле label обязательно' });
+    }
+    if (f.type === 'select') {
+      if (!Array.isArray(f.options) || f.options.length === 0) {
+        errors.push({ path: `${path}.options`, message: 'Для типа select нужен непустой options' });
+      } else {
+        const seenValues = new Set();
+        f.options.forEach((opt, oi) => {
+          if (opt === null || typeof opt !== 'object' || opt.value === undefined || opt.value === '') {
+            errors.push({ path: `${path}.options[${oi}].value`, message: 'У варианта обязательно значение value' });
+          } else if (seenValues.has(opt.value)) {
+            errors.push({ path: `${path}.options[${oi}].value`, message: `Значение "${opt.value}" повторяется среди вариантов` });
+          } else seenValues.add(opt.value);
+          if (opt === null || typeof opt !== 'object' || typeof opt.label !== 'string' || opt.label.trim() === '') {
+            errors.push({ path: `${path}.options[${oi}].label`, message: 'У варианта обязательна подпись label' });
+          }
+        });
+      }
+    }
+    if (f.type === 'number' && f.integer !== undefined && typeof f.integer !== 'boolean') {
+      errors.push({ path: `${path}.integer`, message: 'integer должно быть true или false' });
+    }
+    if (f.type === 'file') {
+      if (f.accept !== undefined && (typeof f.accept !== 'string' || f.accept.trim() === '')) {
+        errors.push({ path: `${path}.accept`, message: 'accept должен быть непустой строкой' });
+      }
+      if (f.maxSize !== undefined && (typeof f.maxSize !== 'number' || !(f.maxSize > 0))) {
+        errors.push({ path: `${path}.maxSize`, message: 'maxSize — положительное число байт' });
+      }
     }
     if (!NESTED_TYPES.includes(f.type)) {
       errors.push({ path: `${path}.type`, message: `Тип "${f.type}" здесь не поддерживается (доступно: ${NESTED_TYPES.join(', ')})` });

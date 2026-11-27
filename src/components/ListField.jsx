@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { resolveText, UI_STRINGS } from '../core/i18n.js';
+import FileField from './FileField.jsx';
+import CellSelect from './CellSelect.jsx';
 
 // Повторяющаяся группа полей по шаблону template. error — массив
 // [{ fieldName: "ошибка" }, ...], параллельный rows (validateListRows).
@@ -54,6 +56,12 @@ export default function ListField({ element, value, error, onChange, locale, tra
             return (
               <div className="field" key={fieldSpec.name}>
                 <label>{fLabel}</label>
+                {fieldSpec.type === 'file' ? (
+                  <FileField element={fieldSpec} value={row[fieldSpec.name]} error={error?.[rowIndex]?.[fieldSpec.name]} onChange={(v) => updateField(rowIndex, fieldSpec.name, v)} locale={locale} />
+                ) : fieldSpec.type === 'select' ? (<>
+                  <CellSelect field={fieldSpec} value={row[fieldSpec.name]} onChange={(v) => updateField(rowIndex, fieldSpec.name, v)} locale={locale} translations={translations} />
+                  {error?.[rowIndex]?.[fieldSpec.name] && <p className="field-error">{error[rowIndex][fieldSpec.name]}</p>}
+                </>) : (<>
                 <input
                   type={fieldSpec.type === 'number' ? 'number' : fieldSpec.type === 'email' ? 'email' : 'text'}
                   value={row[fieldSpec.name] ?? ''}
@@ -62,6 +70,7 @@ export default function ListField({ element, value, error, onChange, locale, tra
                   }
                 />
                 {error?.[rowIndex]?.[fieldSpec.name] && <p className="field-error">{error[rowIndex][fieldSpec.name]}</p>}
+                </>)}
               </div>
             );
           })}
