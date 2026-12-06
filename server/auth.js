@@ -1,7 +1,7 @@
 // Учётные записи и сессии. Без внешних зависимостей: пароли — scrypt с солью,
 // сессии — случайный идентификатор в HttpOnly-cookie; на сервере хранится только его SHA-256
 // (утечка файла сессий не даёт войти). Пароль и идентификаторы сессий в логи не попадают.
-import { scrypt, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { scrypt, randomBytes, timingSafeEqual, createHash, createPublicKey } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt);
@@ -71,3 +71,44 @@ export function createThrottle({ max = 5, lockMs = 60_000, now = () => Date.now(
 }
 
 export const publicUser = (u) => ({ id: u.id, username: u.username, role: u.role });
+
+let cachedJwks = null;
+
+export async function verifyKeycloakToken(token, issuerUrl = 'http://localhost:8080/realms/idstu') {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) throw new Error('Неверный формат JWT');
+
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+
+  if (payload.exp && Date.now() >= payload.exp * 1000) throw new Error('Токен просрочен');
+  if (payload.iss !== issuerUrl) throw new Error('Неверный издатель токена');
+
+  if (!cachedJwks) {
+    const res = await fetch(`${issuerUrl}/protocol/openid-connect/certs`);
+    if (!res.ok) throw new Error('Keycloak недоступен');
+    cachedJwks = await res.json();
+  }
+
+  let jwk = cachedJwks.keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    // Обновляем кэш ключей, если в Keycloak произошла ротация
+    const res = await fetch(`${issuerUrl}/protocol/openid-connect/certs`);
+    cachedJwks = await res.json();
+    jwk = cachedJwks.keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) throw new Error('Ключ подписи не найден');
+
+  const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+  const verifier = createHash('sha256'); // используем node:crypto.verify ниже
+  const { verify } = await import('node:crypto');
+  const isValid = verify(
+    'RSA-SHA256',
+    Buffer.from(`${parts[0]}.${parts[1]}`),
+    publicKey,
+    Buffer.from(parts[2], 'base64url')
+  );
+
+  if (!isValid) throw new Error('Неверная подпись токена');
+  return payload;
+}

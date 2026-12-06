@@ -5,7 +5,7 @@ import { LOCALES, isValidKey, normalizeDictionary, mergeDictionaries } from '../
 import { createStorage, newId } from './storage.js';
 import {
   SESSION_TTL_MS, COOKIE_NAME, USERNAME_RE, MIN_PASSWORD, MAX_PASSWORD, hashPassword, verifyPassword, verifyDummy,
-  sessionKey, newSessionId, parseCookies, sessionCookie, createThrottle, publicUser,
+  sessionKey, newSessionId, parseCookies, sessionCookie, createThrottle, publicUser, verifyKeycloakToken,
 } from './auth.js';
 
 const ROLES = ['admin', 'editor'];
@@ -147,6 +147,49 @@ export async function createApp({ dataDir, requireAuth = true, secureCookie = fa
         const sid = parseCookies(req.headers.cookie)[COOKIE_NAME];
         if (sid) await storage.updateSessions((all) => { const next = { ...all }; delete next[sessionKey(sid)]; return next; });
         return send(res, 204, undefined, { 'Set-Cookie': sessionCookie('', { secure: secureCookie, maxAgeMs: 0 }) });
+      }
+            if (parts[2] === 'keycloak' && m === 'POST') {
+        const b = await readJson(req);
+        if (!isSpecLike(b) || typeof b.token !== 'string') throw new HttpError(400, 'Не передан токен Keycloak');
+
+        let payload;
+        try {
+          payload = await verifyKeycloakToken(b.token);
+        } catch (e) {
+          throw new HttpError(401, e.message);
+        }
+
+        const rawUsername = String(payload.preferred_username || payload.sub || '').trim();
+        const username = USERNAME_RE.test(rawUsername) ? rawUsername : `kc_${newId().slice(0, 12)}`;
+
+        // Проверяем, есть ли у пользователя в Keycloak роль 'admin' (глобальная или для клиента my-react-app)
+        const kcRoles = [
+          ...(payload.realm_access?.roles || []),
+          ...(payload.resource_access?.['my-react-app']?.roles || []),
+        ];
+        const kcRole = kcRoles.includes('admin') ? 'admin' : 'editor';
+
+        let user = null;
+        await storage.updateUsers((users) => {
+          const existing = users.find((u) => u.username.toLowerCase() === username.toLowerCase());
+          if (existing) {
+            user = existing;
+            return users;
+          }
+          // Если пользователя ещё нет в локальной базе — создаём его автоматически
+          // Первый пользователь в пустой системе или пользователь с ролью admin в Keycloak станет admin
+          const role = users.length === 0 ? 'admin' : kcRole;
+          user = {
+            id: newId(),
+            username,
+            passwordHash: 'keycloak-sso', // локальный пароль не задан, вход только через Keycloak
+            role,
+            createdAt: new Date().toISOString(),
+          };
+          return [...users, user];
+        });
+
+        return startSession(res, user, 200, { user: publicUser(user) });
       }
       throw new HttpError(404, 'Не найдено');
     }
